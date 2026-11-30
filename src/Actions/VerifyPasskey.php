@@ -131,10 +131,10 @@ class VerifyPasskey
             // matches the stored one again. Surface a validation error so
             // the user can re-register the passkey instead of hitting a 500.
             throw InvalidPasskeyException::make(
-                'This passkey can no longer be used. Please remove it from your account and register a new one.'
+                __('This passkey can no longer be used. Please remove it from your account and register a new one.')
             );
         } catch (WebauthnException) {
-            throw InvalidPasskeyException::make('Unable to verify passkey. Please try again.');
+            throw InvalidPasskeyException::make(__('Unable to verify passkey. Please try again.'));
         }
     }
 
