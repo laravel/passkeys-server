@@ -40,6 +40,9 @@ class Passkeys
      */
     private static ?Closure $authorizeLoginUsing = null;
 
+    /** @var (Closure(): list<string>)|null */
+    private static ?Closure $allowedOriginsUsing = null;
+
     /**
      * Get the relying party ID.
      */
@@ -70,7 +73,9 @@ class Passkeys
     {
         /** @var list<string> $origins */
         $origins = array_values(array_filter(
-            Config::array('passkeys.allowed_origins', []),
+            self::$allowedOriginsUsing === null
+                ? Config::array('passkeys.allowed_origins', [])
+                : (self::$allowedOriginsUsing)(),
             fn ($origin): bool => is_string($origin) && $origin !== '',
         ));
 
@@ -79,6 +84,18 @@ class Passkeys
         }
 
         return $origins;
+    }
+
+    /**
+     * Override the configured origins for passkey ceremonies.
+     *
+     * @param  (callable(): list<string>)|null  $callback
+     */
+    public static function allowedOriginsUsing(?callable $callback): void
+    {
+        self::$allowedOriginsUsing = $callback === null
+            ? null
+            : Closure::fromCallable($callback);
     }
 
     /**
