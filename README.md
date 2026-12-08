@@ -129,6 +129,21 @@ The package fires the following events:
 
 ## Customization
 
+### Dynamic Allowed Origins
+
+Register a callback in your service provider's `boot` method to override `passkeys.allowed_origins` for registration and authentication. The callback takes no arguments and returns the list of trusted origins. For example, if your application stores an `origin` on each `AppClient`, you can cache the query for 60 seconds:
+
+```php
+use App\Models\AppClient;
+use Illuminate\Support\Facades\Cache;
+use Laravel\Passkeys\Passkeys;
+
+Passkeys::allowedOriginsUsing(function (): array {
+    return Cache::remember('passkeys.allowed_origins', 60, function (): array {
+        return AppClient::query()->pluck('origin')->all();
+    });
+});
+```
 ### Login Authorization Callback
 
 You may block login after a valid passkey assertion (for example, suspended/banned accounts):

@@ -24,6 +24,9 @@ return [
     | to the relying party ID above will only verify when the browser
     | reports one of these origins. Defaults to your application URL.
     |
+    | To override this list, pass a callback to Passkeys::allowedOriginsUsing()
+    | that returns an array of trusted origin strings.
+    |
     */
 
     'allowed_origins' => [

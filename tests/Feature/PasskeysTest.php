@@ -66,3 +66,26 @@ class CustomPasskey extends Passkey
 {
     //
 }
+
+it('resolves the current allowed origins from the callback', function (): void {
+    config(['passkeys.allowed_origins' => ['https://configured.example']]);
+    $origins = ['https://client.example', 'https://another.example'];
+
+    Passkeys::allowedOriginsUsing(function () use (&$origins): array {
+        return $origins;
+    });
+
+    try {
+        expect(Passkeys::allowedOrigins())->toBe($origins);
+
+        $origins = ['https://new-client.example'];
+        expect(Passkeys::allowedOrigins())->toBe($origins);
+
+        $origins = [];
+        expect(fn () => Passkeys::allowedOrigins())->toThrow(RuntimeException::class);
+    } finally {
+        Passkeys::allowedOriginsUsing(null);
+    }
+
+    expect(Passkeys::allowedOrigins())->toBe(['https://configured.example']);
+});
