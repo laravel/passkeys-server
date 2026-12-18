@@ -129,6 +129,30 @@ it('returns validation error when passkey is invalid', function (): void {
         ->assertJsonValidationErrors(['credential']);
 });
 
+it('returns validation error when the attestation does not answer the registration options', function (): void {
+    config()->set('passkeys.allowed_origins', ['https://localhost']);
+    config()->set('passkeys.relying_party_id', 'localhost');
+
+    $user = User::create([
+        'name' => 'Test User',
+        'email' => 'test@example.com',
+    ]);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->getJson('/user/passkeys/options')
+        ->assertOk();
+
+    $this->postJson('/user/passkeys', [
+        'name' => 'My Passkey',
+        'credential' => createAttestationCredential(),
+    ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['credential' => 'Unable to register passkey. Please try again.']);
+
+    expect($user->passkeys()->count())->toBe(0);
+});
+
 it('returns validation errors for empty attributes', function (): void {
     $user = User::create([
         'name' => 'Test User',
