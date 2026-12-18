@@ -44,6 +44,17 @@ class PasskeyVerificationRequest extends FormRequest
     }
 
     /**
+     * Determine if unknown fields should be rejected.
+     *
+     * The browser generates the credential and the WebAuthn deserializer parses it
+     * strictly, so fields a browser adds later should not fail validation.
+     */
+    protected function shouldFailOnUnknownFields(): bool
+    {
+        return false;
+    }
+
+    /**
      * Handle a passed validation attempt.
      */
     protected function passedValidation(): void

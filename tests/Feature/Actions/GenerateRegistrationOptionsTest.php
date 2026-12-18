@@ -1,6 +1,7 @@
 <?php
 
 use Laravel\Passkeys\Actions\GenerateRegistrationOptions;
+use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 use Webauthn\AuthenticatorSelectionCriteria;
 use Webauthn\PublicKeyCredentialCreationOptions;
@@ -57,4 +58,31 @@ it('allows overriding authenticator selection with a custom action binding', fun
 
     expect($options->authenticatorSelection->authenticatorAttachment)
         ->toBe(AuthenticatorSelectionCriteria::AUTHENTICATOR_ATTACHMENT_PLATFORM);
+});
+
+it('generates the relying party without triggering a deprecation', function (): void {
+    $user = User::create([
+        'name' => 'John Doe',
+        'email' => 'john@example.com',
+    ]);
+
+    $deprecations = [];
+
+    set_error_handler(function (int $errno, string $message) use (&$deprecations): bool {
+        $deprecations[] = $message;
+
+        return true;
+    }, E_USER_DEPRECATED);
+
+    try {
+        $options = app(GenerateRegistrationOptions::class)($user);
+    } finally {
+        restore_error_handler();
+    }
+
+    expect($deprecations)->toBe([]);
+    expect(WebAuthn::toBrowserArray($options)['rp'])->toBe([
+        'id' => 'localhost',
+        'name' => 'localhost',
+    ]);
 });
