@@ -51,10 +51,11 @@ class Passkeys
     /**
      * Get the relying party name.
      *
-     * The RP name is deprecated in the WebAuthn spec as most clients don't display it,
-     * but remains required for backwards compatibility. Defaults to the RP ID.
+     * The RP name is deprecated in the WebAuthn spec as most clients don't display it.
+     * Registration options no longer set it; webauthn-lib fills it with the RP ID.
      *
      * @see https://www.w3.org/TR/webauthn-3/#dom-publickeycredentialentity-name
+     * @deprecated Unused by the package and will be removed in the next major version.
      */
     public static function relyingPartyName(): string
     {

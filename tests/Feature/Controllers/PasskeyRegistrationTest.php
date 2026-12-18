@@ -1,14 +1,19 @@
 <?php
 
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Route;
 use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 use Laravel\Passkeys\PasskeysServiceProvider;
+use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 
 afterEach(function (): void {
+    if (method_exists(FormRequest::class, 'failOnUnknownFields')) {
+        FormRequest::failOnUnknownFields(false);
+    }
     Passkeys::usePasskeyModel(Passkey::class);
     (new ReflectionProperty(Passkeys::class, 'registersRoutes'))->setValue(null, true);
 });
@@ -367,3 +372,45 @@ class CustomRouteKeyPasskey extends Passkey
         return 'credential_id';
     }
 }
+
+it('stores a passkey when unknown fields are rejected', function (): void {
+    FormRequest::failOnUnknownFields();
+
+    $user = User::create([
+        'name' => 'Test User',
+        'email' => 'test@example.com',
+    ]);
+
+    $passkey = $user->passkeys()->create([
+        'name' => 'My Passkey',
+        'credential_id' => 'test-credential-id',
+        'credential' => [],
+    ]);
+
+    $this->mock(StorePasskey::class)
+        ->shouldReceive('__invoke')
+        ->once()
+        ->andReturn($passkey);
+
+    $credential = createAttestationCredential();
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->withSession(['passkey.registration_options' => WebAuthn::toJson(createRegistrationOptions($user))])
+        ->postJson('/user/passkeys', [
+            'name' => 'My Passkey',
+            'credential' => [
+                ...$credential,
+                'authenticatorAttachment' => 'platform',
+                'clientExtensionResults' => ['credProps' => ['rk' => true]],
+                'response' => [
+                    ...$credential['response'],
+                    'transports' => ['hybrid', 'internal'],
+                    'publicKeyAlgorithm' => -7,
+                    'publicKey' => 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE',
+                    'authenticatorData' => 'SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2M',
+                ],
+            ],
+        ])
+        ->assertSuccessful();
+})->skip(! method_exists(FormRequest::class, 'failOnUnknownFields'), 'Requires a Laravel version that can reject unknown fields.');
