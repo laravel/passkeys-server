@@ -5,21 +5,15 @@ use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Events\PasskeyRegistered;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 use ParagonIE\ConstantTime\Base64UrlSafe;
-use Symfony\Component\Uid\Uuid;
-use Webauthn\AttestationStatement\AttestationObject;
-use Webauthn\AttestationStatement\AttestationStatement;
-use Webauthn\AttestedCredentialData;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAttestationResponse;
-use Webauthn\AuthenticatorData;
-use Webauthn\CollectedClientData;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 use Webauthn\PublicKeyCredentialRpEntity;
 use Webauthn\PublicKeyCredentialUserEntity;
-use Webauthn\TrustPath\EmptyTrustPath;
 
 it('stores a passkey for the user', function (): void {
     Event::fake();
@@ -126,49 +120,10 @@ it('rejects an attestation created for a different challenge', function (): void
         'email' => 'john@example.com',
     ]);
 
-    // Opening the registration dialog in a second tab replaces the options in
-    // the session, so the first tab's attestation answers a stale challenge.
-    $options = createRegistrationOptions($user);
-    $staleOptions = createRegistrationOptions($user);
-
-    $clientDataPayload = [
-        'type' => 'webauthn.create',
-        'challenge' => Base64UrlSafe::encodeUnpadded($staleOptions->challenge),
-        'origin' => 'https://localhost',
-    ];
-    $clientDataRaw = json_encode($clientDataPayload);
-
-    $credentialId = random_bytes(16);
-    $rpIdHash = hash('sha256', 'localhost', binary: true);
-    $flags = chr(AuthenticatorData::FLAG_UP | AuthenticatorData::FLAG_AT);
-
-    $authenticatorData = AuthenticatorData::create(
-        authData: $rpIdHash.$flags.pack('N', 0),
-        rpIdHash: $rpIdHash,
-        flags: $flags,
-        signCount: 0,
-        attestedCredentialData: AttestedCredentialData::create(
-            Uuid::fromString('00000000-0000-0000-0000-000000000000'),
-            $credentialId,
-            fixtureEcKeypair()['cose_public_key'],
-        ),
-    );
-
-    $credential = PublicKeyCredential::create(
-        type: 'public-key',
-        rawId: $credentialId,
-        response: AuthenticatorAttestationResponse::create(
-            clientDataJSON: CollectedClientData::create($clientDataRaw, $clientDataPayload),
-            attestationObject: AttestationObject::create(
-                rawAttestationObject: '',
-                attStmt: AttestationStatement::createNone('none', [], EmptyTrustPath::create()),
-                authData: $authenticatorData,
-            ),
-        ),
-    );
+    $credential = WebAuthn::fromJson(json_encode(createAttestationCredential()), PublicKeyCredential::class);
 
     try {
-        app(StorePasskey::class)($user, 'My MacBook', $credential, $options);
+        app(StorePasskey::class)($user, 'My MacBook', $credential, createRegistrationOptions($user));
     } finally {
         expect($user->passkeys()->count())->toBe(0);
     }
