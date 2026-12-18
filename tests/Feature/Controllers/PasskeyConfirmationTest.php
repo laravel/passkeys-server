@@ -7,7 +7,9 @@ use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 
 afterEach(function (): void {
-    FormRequest::failOnUnknownFields(false);
+    if (method_exists(FormRequest::class, 'failOnUnknownFields')) {
+        FormRequest::failOnUnknownFields(false);
+    }
 });
 
 it('returns confirmation options for authenticated user', function (): void {
@@ -147,4 +149,4 @@ it('confirms the password when unknown fields are rejected', function (): void {
         ->assertOk();
 
     expect(session('auth.password_confirmed_at'))->not->toBeNull();
-});
+})->skip(! method_exists(FormRequest::class, 'failOnUnknownFields'), 'Requires a Laravel version that can reject unknown fields.');

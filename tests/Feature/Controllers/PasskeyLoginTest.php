@@ -7,7 +7,9 @@ use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 
 afterEach(function (): void {
-    FormRequest::failOnUnknownFields(false);
+    if (method_exists(FormRequest::class, 'failOnUnknownFields')) {
+        FormRequest::failOnUnknownFields(false);
+    }
 });
 
 it('returns login options', function (): void {
@@ -114,4 +116,4 @@ it('logs in when unknown fields are rejected', function (): void {
         ->assertOk();
 
     $this->assertAuthenticatedAs($user);
-});
+})->skip(! method_exists(FormRequest::class, 'failOnUnknownFields'), 'Requires a Laravel version that can reject unknown fields.');

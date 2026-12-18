@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Passkeys\Http\Requests;
 
-use Illuminate\Foundation\Http\Attributes\FailOnUnknownFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Support\WebAuthn;
@@ -12,7 +11,6 @@ use Throwable;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
-#[FailOnUnknownFields(false)]
 class PasskeyRegistrationRequest extends FormRequest
 {
     /**
@@ -43,6 +41,17 @@ class PasskeyRegistrationRequest extends FormRequest
             'credential.type' => ['required', 'string', 'in:public-key'],
             'credential.response' => ['required', 'array'],
         ];
+    }
+
+    /**
+     * Determine if unknown fields should be rejected.
+     *
+     * The browser generates the credential and the WebAuthn deserializer parses it
+     * strictly, so fields a browser adds later should not fail validation.
+     */
+    protected function shouldFailOnUnknownFields(): bool
+    {
+        return false;
     }
 
     /**

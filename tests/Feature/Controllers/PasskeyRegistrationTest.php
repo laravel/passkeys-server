@@ -11,7 +11,9 @@ use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 
 afterEach(function (): void {
-    FormRequest::failOnUnknownFields(false);
+    if (method_exists(FormRequest::class, 'failOnUnknownFields')) {
+        FormRequest::failOnUnknownFields(false);
+    }
     Passkeys::usePasskeyModel(Passkey::class);
     (new ReflectionProperty(Passkeys::class, 'registersRoutes'))->setValue(null, true);
 });
@@ -337,4 +339,4 @@ it('stores a passkey when unknown fields are rejected', function (): void {
             ],
         ])
         ->assertSuccessful();
-});
+})->skip(! method_exists(FormRequest::class, 'failOnUnknownFields'), 'Requires a Laravel version that can reject unknown fields.');
