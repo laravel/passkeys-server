@@ -1,5 +1,8 @@
 <?php
 
+use CBOR\ByteStringObject;
+use CBOR\MapObject;
+use CBOR\TextStringObject;
 use Laravel\Passkeys\Tests\TestCase;
 use Laravel\Passkeys\Tests\User;
 use ParagonIE\ConstantTime\Base64UrlSafe;
@@ -157,6 +160,48 @@ function createAssertionCredential(): array
             'clientDataJSON' => Base64UrlSafe::encodeUnpadded($clientDataJson),
             'authenticatorData' => Base64UrlSafe::encodeUnpadded($authData),
             'signature' => Base64UrlSafe::encodeUnpadded(random_bytes(64)),
+        ],
+    ];
+}
+
+/**
+ * Create a structurally valid "none" attestation credential array for HTTP tests.
+ *
+ * The values are cryptographically meaningless but survive the
+ * WebAuthn deserialization chain, so they can be POSTed and
+ * deserialized by PasskeyRegistrationRequest::passedValidation().
+ *
+ * @return array<string, mixed>
+ */
+function createAttestationCredential(): array
+{
+    $rawId = random_bytes(16);
+
+    $clientDataJson = json_encode([
+        'type' => 'webauthn.create',
+        'challenge' => Base64UrlSafe::encodeUnpadded(random_bytes(32)),
+        'origin' => 'https://localhost',
+    ]);
+
+    $rpIdHash = hash('sha256', 'localhost', binary: true);
+    $flags = chr(AuthenticatorData::FLAG_UP | AuthenticatorData::FLAG_AT);
+    $authData = $rpIdHash.$flags.pack('N', 0)
+        .str_repeat("\0", 16)
+        .pack('n', strlen($rawId)).$rawId
+        .fixtureEcKeypair()['cose_public_key'];
+
+    $attestationObject = (string) MapObject::create()
+        ->add(TextStringObject::create('fmt'), TextStringObject::create('none'))
+        ->add(TextStringObject::create('attStmt'), MapObject::create())
+        ->add(TextStringObject::create('authData'), ByteStringObject::create($authData));
+
+    return [
+        'id' => Base64UrlSafe::encodeUnpadded($rawId),
+        'type' => 'public-key',
+        'rawId' => Base64UrlSafe::encodeUnpadded($rawId),
+        'response' => [
+            'clientDataJSON' => Base64UrlSafe::encodeUnpadded($clientDataJson),
+            'attestationObject' => Base64UrlSafe::encodeUnpadded($attestationObject),
         ],
     ];
 }
