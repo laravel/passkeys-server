@@ -131,7 +131,7 @@ The package fires the following events:
 
 ### Dynamic Allowed Origins
 
-Register a callback in your service provider's `boot` method to override `passkeys.allowed_origins` for registration and authentication. The callback takes no arguments and returns the list of trusted origins. For example, if your application stores an `origin` on each `AppClient`, you can cache the query for 60 seconds:
+Register a callback in your service provider's `boot` method to override `passkeys.allowed_origins` for registration and authentication. The callback takes no arguments and returns an array or collection of trusted origins. For example, if your application stores an `origin` on each `AppClient`, you can cache the query for 60 seconds:
 
 ```php
 use App\Models\AppClient;
@@ -144,6 +144,7 @@ Passkeys::allowedOriginsUsing(function (): array {
     });
 });
 ```
+
 ### Login Authorization Callback
 
 You may block login after a valid passkey assertion (for example, suspended/banned accounts):

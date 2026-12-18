@@ -40,7 +40,11 @@ class Passkeys
      */
     private static ?Closure $authorizeLoginUsing = null;
 
-    /** @var (Closure(): list<string>)|null */
+    /**
+     * Callback to resolve the origins allowed to complete WebAuthn ceremonies.
+     *
+     * @var (Closure(): iterable<int, string>)|null
+     */
     private static ?Closure $allowedOriginsUsing = null;
 
     /**
@@ -75,7 +79,7 @@ class Passkeys
         $origins = array_values(array_filter(
             self::$allowedOriginsUsing === null
                 ? Config::array('passkeys.allowed_origins', [])
-                : (self::$allowedOriginsUsing)(),
+                : collect((self::$allowedOriginsUsing)())->all(),
             fn ($origin): bool => is_string($origin) && $origin !== '',
         ));
 
@@ -89,7 +93,7 @@ class Passkeys
     /**
      * Override the configured origins for passkey ceremonies.
      *
-     * @param  (callable(): list<string>)|null  $callback
+     * @param  (callable(): iterable<int, string>)|null  $callback
      */
     public static function allowedOriginsUsing(?callable $callback): void
     {
