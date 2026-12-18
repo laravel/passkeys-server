@@ -6,6 +6,7 @@ use Laravel\Passkeys\Tests\User;
 
 afterEach(function (): void {
     Passkeys::authorizeLoginUsing(null);
+    Passkeys::allowedOriginsUsing(null);
 });
 
 it('returns the default passkey model', function (): void {
@@ -60,6 +61,32 @@ it('supports custom sign-in authorization callbacks', function (): void {
     Passkeys::authorizeLoginUsing(fn (): bool => false);
 
     expect(Passkeys::allowsLogin(request(), $passkey))->toBeFalse();
+});
+
+it('resolves the current allowed origins from the callback', function (): void {
+    config(['passkeys.allowed_origins' => ['https://configured.example']]);
+    $origins = ['https://client.example', 'https://another.example'];
+
+    Passkeys::allowedOriginsUsing(function () use (&$origins): array {
+        return $origins;
+    });
+
+    expect(Passkeys::allowedOrigins())->toBe($origins);
+
+    $origins = ['https://new-client.example'];
+    expect(Passkeys::allowedOrigins())->toBe($origins);
+
+    $origins = [];
+    expect(fn () => Passkeys::allowedOrigins())->toThrow(RuntimeException::class);
+
+    Passkeys::allowedOriginsUsing(null);
+    expect(Passkeys::allowedOrigins())->toBe(['https://configured.example']);
+});
+
+it('accepts a collection of allowed origins from the callback', function (): void {
+    Passkeys::allowedOriginsUsing(fn () => collect(['https://client.example', '']));
+
+    expect(Passkeys::allowedOrigins())->toBe(['https://client.example']);
 });
 
 class CustomPasskey extends Passkey
