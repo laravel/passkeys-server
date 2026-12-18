@@ -49,7 +49,6 @@ class GenerateRegistrationOptions
     protected function relyingParty(): PublicKeyCredentialRpEntity
     {
         return PublicKeyCredentialRpEntity::create(
-            name: Passkeys::relyingPartyName(),
             id: Passkeys::relyingPartyId(),
         );
     }
