@@ -241,6 +241,7 @@ it('returns not found when trying to delete a non-existing passkey', function ()
     ]);
 
     $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->deleteJson('/user/passkeys/1')
         ->assertNotFound();
 });
