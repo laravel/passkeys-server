@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Passkeys\Http\Requests;
 
+use Illuminate\Foundation\Http\Attributes\FailOnUnknownFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
 use Laravel\Passkeys\Support\WebAuthn;
@@ -11,6 +12,7 @@ use Throwable;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialRequestOptions;
 
+#[FailOnUnknownFields(false)]
 class PasskeyVerificationRequest extends FormRequest
 {
     /**
@@ -40,12 +42,6 @@ class PasskeyVerificationRequest extends FormRequest
             'credential.type' => ['required', 'string', 'in:public-key'],
             'credential.response' => ['required', 'array'],
             'remember' => ['boolean'],
-            'credential.authenticatorAttachment' => ['nullable', 'string'],
-            'credential.clientExtensionResults' => ['nullable', 'array'],
-            'credential.response.authenticatorData' => ['nullable', 'string'],
-            'credential.response.clientDataJSON' => ['nullable', 'string'],
-            'credential.response.signature' => ['nullable', 'string'],
-            'credential.response.userHandle' => ['nullable', 'string'],
         ];
     }
 
