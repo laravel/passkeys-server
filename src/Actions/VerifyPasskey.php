@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Passkeys\Actions;
 
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Events\PasskeyVerified;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
@@ -39,11 +40,13 @@ class VerifyPasskey
 
             $this->ensurePasskeyBelongsToUser($passkey, $user);
 
+            $passkeyUser = $this->getPasskeyUser($passkey);
+
             $source = $this->validate($response, $passkey, $options);
 
             $this->updatePasskey($passkey, $source);
 
-            PasskeyVerified::dispatch($passkey->user, $passkey);
+            PasskeyVerified::dispatch($passkeyUser, $passkey);
 
             return $passkey;
         });
@@ -103,6 +106,22 @@ class VerifyPasskey
     }
 
     /**
+     * Resolve the user that owns the passkey.
+     *
+     * @throws InvalidPasskeyException
+     */
+    protected function getPasskeyUser(Passkey $passkey): PasskeyUser
+    {
+        $user = $passkey->getRelationValue('user');
+
+        if (! $user instanceof PasskeyUser) {
+            throw InvalidPasskeyException::make(__('Passkey not recognized. It may have been removed from your account.'));
+        }
+
+        return $user;
+    }
+
+    /**
      * Validate the credential against the stored passkey.
      *
      * @throws InvalidPasskeyException
@@ -117,12 +136,15 @@ class VerifyPasskey
             CredentialRecord::class
         );
 
+        $validator = WebAuthn::assertionValidator();
+        $host = Passkeys::relyingPartyId();
+
         try {
-            return WebAuthn::assertionValidator()->check(
+            return $validator->check(
                 credentialRecord: $source,
                 authenticatorAssertionResponse: $response,
                 publicKeyCredentialRequestOptions: $options,
-                host: Passkeys::relyingPartyId(),
+                host: $host,
                 userHandle: $source->userHandle,
             );
         } catch (InvalidUserHandleException) {
@@ -133,7 +155,7 @@ class VerifyPasskey
             throw InvalidPasskeyException::make(
                 __('This passkey can no longer be used. Please remove it from your account and register a new one.')
             );
-        } catch (WebauthnException) {
+        } catch (WebauthnException|InvalidArgumentException) {
             throw InvalidPasskeyException::make(__('Unable to verify passkey. Please try again.'));
         }
     }

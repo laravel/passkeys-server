@@ -1,16 +1,30 @@
 <?php
 
+use CBOR\ByteStringObject;
+use CBOR\MapObject;
+use CBOR\NegativeIntegerObject;
+use CBOR\UnsignedIntegerObject;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Passkeys\Actions\VerifyPasskey;
+use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Events\PasskeyVerified;
 use Laravel\Passkeys\Exceptions\InvalidPasskeyException;
 use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\PasskeyAuthenticatable;
+use Laravel\Passkeys\Passkeys;
 use Laravel\Passkeys\Support\WebAuthn;
 use Laravel\Passkeys\Tests\User;
 use ParagonIE\ConstantTime\Base64UrlSafe;
+use Symfony\Component\Uid\Uuid;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAttestationResponse;
+use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredential;
+use Webauthn\TrustPath\EmptyTrustPath;
 
 it('verifies a passkey and returns it', function (): void {
     Event::fake();
@@ -233,3 +247,139 @@ it('rejects an assertion signed for a different challenge', function (): void {
 
     app(VerifyPasskey::class)($assertion, $options);
 })->throws(InvalidPasskeyException::class, 'Unable to verify passkey');
+
+it('throws exception when the passkey user is soft-deleted', function (): void {
+    Event::fake();
+
+    config()->set('passkeys.allowed_origins', ['https://localhost']);
+    config()->set('passkeys.relying_party_id', 'localhost');
+
+    Schema::create('soft_deleting_users', function (Blueprint $table): void {
+        $table->id();
+        $table->string('name');
+        $table->string('email')->unique();
+        $table->softDeletes();
+        $table->timestamps();
+    });
+
+    Passkeys::useUserModel(SoftDeletingUser::class);
+
+    $user = SoftDeletingUser::create([
+        'name' => 'Deleted User',
+        'email' => 'deleted@example.com',
+    ]);
+
+    $credentialId = random_bytes(16);
+    $source = createCredentialSource($user->getPasskeyUserHandle(), $credentialId, counter: 1);
+
+    $passkey = (new Passkey)->forceFill([
+        'user_id' => $user->id,
+        'name' => 'My MacBook',
+        'credential_id' => Base64UrlSafe::encodeUnpadded($credentialId),
+        'credential' => json_decode(WebAuthn::toJson($source), true),
+    ]);
+    $passkey->save();
+
+    $user->delete();
+
+    $options = createRequestOptions();
+    $assertion = PublicKeyCredential::create(
+        type: 'public-key',
+        rawId: $credentialId,
+        response: createSignedAssertionResponse($options->challenge, 'https://localhost', signCount: 2, rpId: 'localhost'),
+    );
+
+    try {
+        expect(fn () => app(VerifyPasskey::class)($assertion, $options))
+            ->toThrow(InvalidPasskeyException::class, 'Passkey not recognized');
+
+        expect($passkey->fresh()->last_used_at)->toBeNull();
+        Event::assertNotDispatched(PasskeyVerified::class);
+    } finally {
+        Passkeys::useUserModel(User::class);
+    }
+});
+
+it('rejects an assertion with a malformed DER signature', function (): void {
+    config()->set('passkeys.allowed_origins', ['https://localhost']);
+    config()->set('passkeys.relying_party_id', 'localhost');
+
+    $user = User::create(['name' => 'John Doe', 'email' => 'john@example.com']);
+    $credentialId = random_bytes(16);
+
+    $user->passkeys()->create([
+        'name' => 'My MacBook',
+        'credential_id' => Base64UrlSafe::encodeUnpadded($credentialId),
+        'credential' => json_decode(WebAuthn::toJson(createCredentialSource($user->getPasskeyUserHandle(), $credentialId)), true),
+    ]);
+
+    $options = createRequestOptions();
+    $signed = createSignedAssertionResponse($options->challenge, 'https://localhost', signCount: 1, rpId: 'localhost');
+
+    $malformed = AuthenticatorAssertionResponse::create(
+        clientDataJSON: $signed->clientDataJSON,
+        authenticatorData: $signed->authenticatorData,
+        signature: 'not-a-valid-der-signature',
+        userHandle: $signed->userHandle,
+    );
+
+    $assertion = PublicKeyCredential::create(
+        type: 'public-key',
+        rawId: $credentialId,
+        response: $malformed,
+    );
+
+    app(VerifyPasskey::class)($assertion, $options);
+})->throws(InvalidPasskeyException::class, 'Unable to verify passkey');
+
+it('converts InvalidArgumentException from cose verification into InvalidPasskeyException', function (): void {
+    config()->set('passkeys.allowed_origins', ['https://localhost']);
+    config()->set('passkeys.relying_party_id', 'localhost');
+
+    $user = User::create(['name' => 'John Doe', 'email' => 'john@example.com']);
+    $credentialId = random_bytes(16);
+
+    $invalidCurveKey = (string) MapObject::create()
+        ->add(UnsignedIntegerObject::create(1), UnsignedIntegerObject::create(2))
+        ->add(UnsignedIntegerObject::create(3), NegativeIntegerObject::create(-7))
+        ->add(NegativeIntegerObject::create(-1), UnsignedIntegerObject::create(999))
+        ->add(NegativeIntegerObject::create(-2), ByteStringObject::create(str_repeat("\x01", 32)))
+        ->add(NegativeIntegerObject::create(-3), ByteStringObject::create(str_repeat("\x02", 32)));
+
+    $source = CredentialRecord::create(
+        publicKeyCredentialId: $credentialId,
+        type: 'public-key',
+        transports: [],
+        attestationType: 'none',
+        trustPath: EmptyTrustPath::create(),
+        aaguid: Uuid::v4(),
+        credentialPublicKey: $invalidCurveKey,
+        userHandle: $user->getPasskeyUserHandle(),
+        counter: 0,
+    );
+
+    $user->passkeys()->create([
+        'name' => 'My MacBook',
+        'credential_id' => Base64UrlSafe::encodeUnpadded($credentialId),
+        'credential' => json_decode(WebAuthn::toJson($source), true),
+    ]);
+
+    $options = createRequestOptions();
+    $assertion = PublicKeyCredential::create(
+        type: 'public-key',
+        rawId: $credentialId,
+        response: createSignedAssertionResponse($options->challenge, 'https://localhost', signCount: 1, rpId: 'localhost'),
+    );
+
+    app(VerifyPasskey::class)($assertion, $options);
+})->throws(InvalidPasskeyException::class, 'Unable to verify passkey');
+
+class SoftDeletingUser extends Authenticatable implements PasskeyUser
+{
+    use PasskeyAuthenticatable;
+    use SoftDeletes;
+
+    protected $table = 'soft_deleting_users';
+
+    protected $guarded = [];
+}
