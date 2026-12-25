@@ -23,7 +23,7 @@ trait PasskeyAuthenticatable
      */
     public function passkeys(): HasMany
     {
-        return $this->hasMany(Passkeys::passkeyModel());
+        return $this->hasMany(Passkeys::passkeyModel(), 'user_id');
     }
 
     /**
