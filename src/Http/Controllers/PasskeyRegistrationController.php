@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Passkeys\Http\Controllers;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -76,7 +77,12 @@ class PasskeyRegistrationController extends Controller
             throw new RuntimeException('User model must implement the PasskeyUser contract.');
         }
 
-        abort_unless($passkey->user_id === $user->getKey(), 403);
+        if ($passkey->user_id !== $user->getKey()) {
+            /** @var int|string $routeKey */
+            $routeKey = $passkey->getRouteKey();
+
+            throw (new ModelNotFoundException)->setModel($passkey::class, [$routeKey]);
+        }
 
         $deletePasskey($user, $passkey);
 

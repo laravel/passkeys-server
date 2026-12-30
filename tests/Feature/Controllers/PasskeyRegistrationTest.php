@@ -342,7 +342,9 @@ it('resolves passkey route bindings when package routes are ignored', function (
         ->id->toBe($passkey->id);
 });
 
-it("forbids deleting another user's passkey", function (): void {
+it("does not reveal whether another user's passkey exists when deleting it", function (): void {
+    config(['app.debug' => false]);
+
     $user = User::create([
         'name' => 'Test User',
         'email' => 'test@example.com',
@@ -360,9 +362,17 @@ it("forbids deleting another user's passkey", function (): void {
     ]);
 
     $this->actingAs($otherUser)
-        ->withSession(['auth.password_confirmed_at' => time()])
-        ->deleteJson("/user/passkeys/{$passkey->id}")
-        ->assertForbidden();
+        ->withSession(['auth.password_confirmed_at' => time()]);
+
+    $foreign = $this->deleteJson("/user/passkeys/{$passkey->id}")->assertNotFound();
+
+    expect(Passkey::find($passkey->id))->not->toBeNull();
+
+    $passkey->delete();
+
+    $missing = $this->deleteJson("/user/passkeys/{$passkey->id}")->assertNotFound();
+
+    expect($foreign->getContent())->toBe($missing->getContent());
 });
 
 it('requires password confirmation to delete a passkey', function (): void {
