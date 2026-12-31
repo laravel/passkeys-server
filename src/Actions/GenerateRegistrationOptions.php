@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Laravel\Passkeys\Actions;
 
-use Cose\Algorithms;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Passkeys;
+use Laravel\Passkeys\Support\WebAuthn;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use RuntimeException;
 use Webauthn\AuthenticatorSelectionCriteria;
@@ -115,14 +115,9 @@ class GenerateRegistrationOptions
     {
         $type = PublicKeyCredentialDescriptor::CREDENTIAL_TYPE_PUBLIC_KEY;
 
-        // ES256 (ECDSA) is preferred and supported by most authenticators.
-        // RS256 (RSA) is a fallback for older Windows Hello implementations.
-        $es256 = Algorithms::COSE_ALGORITHM_ES256;
-        $rs256 = Algorithms::COSE_ALGORITHM_RS256;
-
-        return [
-            PublicKeyCredentialParameters::create($type, $es256),
-            PublicKeyCredentialParameters::create($type, $rs256),
-        ];
+        return array_map(
+            fn (int $algorithm): PublicKeyCredentialParameters => PublicKeyCredentialParameters::create($type, $algorithm),
+            [...WebAuthn::algorithmManager()->list()]
+        );
     }
 }
