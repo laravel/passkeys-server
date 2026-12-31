@@ -132,6 +132,25 @@ it('includes the model table when deriving user handles', function (): void {
     expect($user->getPasskeyUserHandle())->not->toBe($admin->getPasskeyUserHandle());
 });
 
+it('uses user_id as the foreign key for non-User models', function (): void {
+    Schema::create('admin_users', function (Blueprint $table): void {
+        $table->id();
+        $table->timestamps();
+    });
+
+    $admin = AdminUser::create();
+
+    $passkey = $admin->passkeys()->create([
+        'name' => 'Work Key',
+        'credential_id' => 'admin-credential-id',
+        'credential' => [],
+    ]);
+
+    expect($passkey->user_id)->toBe($admin->id);
+    expect($admin->hasPasskeysEnabled())->toBeTrue();
+    expect($admin->passkeys()->get()->pluck('id')->all())->toBe([$passkey->id]);
+});
+
 class MinimalUser extends Authenticatable implements PasskeyUser
 {
     use PasskeyAuthenticatable;
