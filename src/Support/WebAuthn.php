@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Passkeys\Support;
 
+use Cose\Algorithm\Manager;
+use Cose\Algorithm\Signature\ECDSA\ES256;
+use Cose\Algorithm\Signature\ECDSA\ES384;
+use Cose\Algorithm\Signature\MLDSA\MLDSA44;
+use Cose\Algorithm\Signature\MLDSA\MLDSA65;
+use Cose\Algorithm\Signature\MLDSA\MLDSA87;
+use Cose\Algorithm\Signature\RSA\RS256;
 use Laravel\Passkeys\Passkeys;
 use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -95,6 +102,23 @@ final class WebAuthn
     }
 
     /**
+     * Get the signature algorithms accepted for passkeys, in order of preference.
+     */
+    public static function algorithmManager(): Manager
+    {
+        $manager = Manager::create();
+
+        // Post-quantum signatures require PHP 8.4 and OpenSSL 3.5.
+        if (MLDSA65::isSupported()) {
+            $manager->add(MLDSA65::create(), MLDSA87::create(), MLDSA44::create());
+        }
+
+        // ES256 (ECDSA) is supported by most authenticators.
+        // RS256 (RSA) is a fallback for older Windows Hello implementations.
+        return $manager->add(ES384::create(), ES256::create(), RS256::create());
+    }
+
+    /**
      * Get or create the ceremony step manager factory.
      */
     private static function ceremonyStepManagerFactory(): CeremonyStepManagerFactory
@@ -102,6 +126,8 @@ final class WebAuthn
         $factory = new CeremonyStepManagerFactory;
 
         $factory->setAllowedOrigins(Passkeys::allowedOrigins());
+
+        $factory->setAlgorithmManager(self::algorithmManager());
 
         $factory->setAttestationStatementSupportManager(
             self::attestationStatementSupportManager()
